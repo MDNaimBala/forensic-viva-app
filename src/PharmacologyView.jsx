@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import rehypeRaw from "rehype-raw";
 import pharmaBoardsData from "./pharma_data.json";
 
 function highlightText(text, query) {
@@ -368,6 +369,7 @@ function PharmacologyView() {
                                   <div className="markdown-answer-body">
                                     <ReactMarkdown
                                       remarkPlugins={[remarkGfm]}
+                                      rehypePlugins={[rehypeRaw]}
                                       components={markdownComponents}
                                     >
                                       {q.answer || "*No detailed solution provided.*"}
