@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import rehypeRaw from "rehype-raw";
 import allSetsData from "./forensic_all_sets.json";
 import rawTopicsData from "./forensic_raw_questions.json";
 import "./ForensicView.css";
@@ -324,7 +325,7 @@ function ForensicView() {
                                   <div className="answer-box">
                                     <div className="answer-header">Answer:</div>
                                     <div className="markdown-body">
-                                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                                      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw]}>
                                         {q.answer}
                                       </ReactMarkdown>
                                     </div>
@@ -396,7 +397,7 @@ function ForensicView() {
                                   <div className="answer-box">
                                     <div className="answer-header">Answer:</div>
                                     <div className="markdown-body">
-                                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                                      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw]}>
                                         {q.answer}
                                       </ReactMarkdown>
                                     </div>
@@ -480,7 +481,7 @@ function ForensicView() {
                                     <div className="answer-box">
                                       <div className="answer-header">Answer:</div>
                                       <div className="markdown-body">
-                                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                                        <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw]}>
                                           {q.answerMarkdown}
                                         </ReactMarkdown>
                                       </div>
@@ -541,7 +542,7 @@ function ForensicView() {
                                   <div className="answer-box">
                                     <div className="answer-header">Answer:</div>
                                     <div className="markdown-body">
-                                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                                      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw]}>
                                         {q.answerMarkdown}
                                       </ReactMarkdown>
                                     </div>
