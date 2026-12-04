@@ -3,25 +3,44 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
 import allSetsData from "./forensic_all_sets.json";
+import sortedSetsData from "./forensic_sorted_sets.json";
 import rawTopicsData from "./forensic_raw_questions.json";
 import "./ForensicView.css";
+
+const formatSetRefs = (cards) => {
+  const out = [];
+  for (const ref of cards || []) {
+    const m = ref.match(/^C(\d{2})-Q(\d{1,2})$/);
+    if (m) {
+      out.push(`Set-${m[1]} Q-${String(parseInt(m[2], 10)).padStart(2, "0")}`);
+    }
+  }
+  return out.join(", ");
+};
 
 const setKeys = Object.keys(allSetsData).sort();
 
 function ForensicView() {
   const [currentSet, setCurrentSet] = useState("01"); // "01", "02", or "raw"
+  const [setViewMode, setSetViewMode] = useState("cards"); // "cards" or "topics"
   const [currentCardKey, setCurrentCardKey] = useState("01");
+  const [currentSortedItemIdx, setCurrentSortedItemIdx] = useState(0);
   const [currentTopicIdx, setCurrentTopicIdx] = useState(0);
   const [openQuestions, setOpenQuestions] = useState({});
   const [showCredits, setShowCredits] = useState(false);
 
   // Mode helpers
   const isRawMode = currentSet === "raw";
+  const isSortedTopicMode = !isRawMode && setViewMode === "topics";
 
-  // Set 1 & 2 data
+  // Set 1 & 2 card data
   const currentSetCards = allSetsData[currentSet] || allSetsData["01"];
   const cardKeys = Object.keys(currentSetCards).sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
   const cardData = currentSetCards[currentCardKey] || currentSetCards["01"];
+
+  // Set 1 & 2 sorted topic data
+  const sortedItems = sortedSetsData[currentSet] || sortedSetsData["01"];
+  const currentSortedItem = sortedItems[currentSortedItemIdx] || sortedItems[0];
 
   // Raw data
   const currentTopic = rawTopicsData[currentTopicIdx] || rawTopicsData[0];
@@ -53,9 +72,15 @@ function ForensicView() {
     setCurrentSet(newSet);
     if (newSet !== "raw") {
       setCurrentCardKey("01");
+      setCurrentSortedItemIdx(0);
     } else {
       setCurrentTopicIdx(0);
     }
+    setOpenQuestions({});
+  };
+
+  const handleViewModeChange = (mode) => {
+    setSetViewMode(mode);
     setOpenQuestions({});
   };
 
@@ -64,42 +89,36 @@ function ForensicView() {
     setOpenQuestions({});
   };
 
+  const handleSortedItemChange = (newIdx) => {
+    setCurrentSortedItemIdx(newIdx);
+    setOpenQuestions({});
+  };
+
   const handleTopicChange = (newIdx) => {
     setCurrentTopicIdx(newIdx);
     setOpenQuestions({});
   };
 
-  // Navigation handlers
+  // Navigation index
   const currentIdx = cardKeys.indexOf(currentCardKey);
-  const handlePrev = () => {
-    if (isRawMode) {
-      if (currentTopicIdx > 0) handleTopicChange(currentTopicIdx - 1);
-    } else {
-      if (currentIdx > 0) handleCardChange(cardKeys[currentIdx - 1]);
-    }
-  };
-
-  const handleNext = () => {
-    if (isRawMode) {
-      if (currentTopicIdx < rawTopicsData.length - 1) handleTopicChange(currentTopicIdx + 1);
-    } else {
-      if (currentIdx < cardKeys.length - 1) handleCardChange(cardKeys[currentIdx + 1]);
-    }
-  };
 
   // Keyboard navigation
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+      if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT") return;
       if (e.key === "ArrowLeft") {
         if (isRawMode) {
           if (currentTopicIdx > 0) handleTopicChange(currentTopicIdx - 1);
+        } else if (isSortedTopicMode) {
+          if (currentSortedItemIdx > 0) handleSortedItemChange(currentSortedItemIdx - 1);
         } else {
           if (currentIdx > 0) handleCardChange(cardKeys[currentIdx - 1]);
         }
       } else if (e.key === "ArrowRight") {
         if (isRawMode) {
           if (currentTopicIdx < rawTopicsData.length - 1) handleTopicChange(currentTopicIdx + 1);
+        } else if (isSortedTopicMode) {
+          if (currentSortedItemIdx < sortedItems.length - 1) handleSortedItemChange(currentSortedItemIdx + 1);
         } else {
           if (currentIdx < cardKeys.length - 1) handleCardChange(cardKeys[currentIdx + 1]);
         }
@@ -107,7 +126,7 @@ function ForensicView() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isRawMode, currentIdx, currentTopicIdx]);
+  }, [isRawMode, isSortedTopicMode, currentIdx, currentSortedItemIdx, currentTopicIdx, sortedItems.length]);
 
   const toggleQuestion = (qId) => {
     setOpenQuestions((prev) => ({
@@ -119,7 +138,9 @@ function ForensicView() {
   // Expand / collapse all logic
   const allCurrentQIds = isRawMode
     ? currentTopic.questions.map((q) => q.id)
-    : cardData.categories.flatMap((c) => c.questions.map((q) => q.no));
+    : isSortedTopicMode
+      ? currentSortedItem.groups.flatMap((g) => g.questions.map((q) => q.id))
+      : cardData.categories.flatMap((c) => c.questions.map((q) => q.no));
 
   const allExpanded = allCurrentQIds.length > 0 && allCurrentQIds.every((id) => openQuestions[id]);
 
@@ -163,30 +184,13 @@ function ForensicView() {
             </button>
           </div>
 
-          <div className="nav-buttons">
-            <button
-              className="ctrl-btn"
-              onClick={handlePrev}
-              disabled={isRawMode ? currentTopicIdx === 0 : currentIdx === 0}
-              title={isRawMode ? "Previous Topic (Left Arrow)" : "Previous Card (Left Arrow)"}
-            >
-              &larr; Prev
-            </button>
-            <button
-              className="ctrl-btn"
-              onClick={handleNext}
-              disabled={isRawMode ? currentTopicIdx === rawTopicsData.length - 1 : currentIdx === cardKeys.length - 1}
-              title={isRawMode ? "Next Topic (Right Arrow)" : "Next Card (Right Arrow)"}
-            >
-              Next &rarr;
-            </button>
-          </div>
-
           <div className="card-indicator">
             {isRawMode ? (
               <span>Topic {currentTopicIdx + 1} / {rawTopicsData.length}</span>
+            ) : isSortedTopicMode ? (
+              <span>Item {currentSortedItemIdx + 1} / {sortedItems.length}</span>
             ) : (
-              <span>Card {currentCardKey} / 25</span>
+              <span>Set {currentCardKey} / 25</span>
             )}
           </div>
 
@@ -201,6 +205,25 @@ function ForensicView() {
 
         {/* Row 2: Card / Topic Selector Pills */}
         <div className="card-selector-bar">
+          {!isRawMode && (
+            <div className="view-mode-toggle" role="group" aria-label="Set view mode">
+              <button
+                className={`set-btn ${!isSortedTopicMode ? "active" : ""}`}
+                onClick={() => handleViewModeChange("cards")}
+                title="View by SOE Sets 01–25"
+              >
+                By Sets
+              </button>
+              <button
+                className={`set-btn ${isSortedTopicMode ? "active" : ""}`}
+                onClick={() => handleViewModeChange("topics")}
+                title="View sorted by Item Topics 01–10 (deduplicated)"
+              >
+                By Topic
+              </button>
+            </div>
+          )}
+
           {isRawMode ? (
             <div className="raw-topic-selector">
               <div className="selector-header">
@@ -234,24 +257,54 @@ function ForensicView() {
                 })}
               </div>
             </div>
-          ) : (
-            <>
-              <span className="selector-label">Card:</span>
+          ) : isSortedTopicMode ? (
+            <div className="raw-topic-selector">
+              <div className="selector-header">
+                <span className="selector-label">Item Topic:</span>
+                <select
+                  className="topic-dropdown"
+                  value={currentSortedItemIdx}
+                  onChange={(e) => handleSortedItemChange(parseInt(e.target.value, 10))}
+                >
+                  {sortedItems.map((it, idx) => (
+                    <option key={it.itemNo} value={idx}>
+                      Item {it.itemNo}: {it.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <div className="pill-grid">
-                {cardKeys.map((key) => {
-                  const isActive = key === currentCardKey;
+                {sortedItems.map((it, idx) => {
+                  const isActive = idx === currentSortedItemIdx;
                   return (
                     <button
-                      key={key}
-                      className={`card-pill ${isActive ? "active" : ""}`}
-                      onClick={() => handleCardChange(key)}
+                      key={it.itemNo}
+                      className={`card-pill topic-pill ${isActive ? "active" : ""}`}
+                      onClick={() => handleSortedItemChange(idx)}
+                      title={`Item ${it.itemNo}: ${it.title} (${it.distinctCount} distinct)`}
                     >
-                      {key}
+                      {it.itemNo}
                     </button>
                   );
                 })}
               </div>
-            </>
+            </div>
+          ) : (
+            <div className="pill-grid">
+              {cardKeys.map((key) => {
+                const isActive = key === currentCardKey;
+                return (
+                  <button
+                    key={key}
+                    className={`card-pill ${isActive ? "active" : ""}`}
+                    onClick={() => handleCardChange(key)}
+                  >
+                    {key}
+                  </button>
+                );
+              })}
+            </div>
           )}
         </div>
       </div>
@@ -406,6 +459,159 @@ function ForensicView() {
                                         <span className="page-ref-label">Page Reference:</span> {q.page_ref}
                                       </div>
                                     )}
+                                  </div>
+                                </td>
+                              </tr>
+                            )}
+                          </React.Fragment>
+                        );
+                      })}
+                    </React.Fragment>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ) : isSortedTopicMode ? (
+          /* ==================== SET 01 & 02 SORTED BY TOPIC VIEW ==================== */
+          <div>
+            <div className="sheet-header">
+              <div className="set-title">Forensic Medicine • Set – {currentSet} (By Topic)</div>
+            </div>
+
+            <div className="card-subhead raw-subhead">
+              <div className="topic-main-title">
+                Item {currentSortedItem.itemNo}: {currentSortedItem.title}
+              </div>
+            </div>
+
+            {/* DESKTOP VIEW: Sorted Topic Table */}
+            <div className="desktop-view">
+              <table className="soe-table raw-table sorted-topic-table">
+                <thead>
+                  <tr>
+                    <th className="th-no">Que.<br />no</th>
+                    <th className="th-question">Question</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {currentSortedItem.groups.map((group) => (
+                    <React.Fragment key={group.title}>
+                      <tr className="raw-cat-row">
+                        <td colSpan={2} className="raw-cat-cell">
+                          <span className="raw-cat-title">{group.title}</span>
+                        </td>
+                      </tr>
+
+                      {group.questions.map((q) => {
+                        const isOpen = !!openQuestions[q.id];
+                        const setRefsText = formatSetRefs(q.cards);
+                        return (
+                          <React.Fragment key={q.id}>
+                            <tr
+                              className={`q-row ${isOpen ? "active-row" : ""}`}
+                              onClick={() => toggleQuestion(q.id)}
+                              title="Click to toggle answer"
+                            >
+                              <td className="td-no">{String(q.num).padStart(2, "0")}</td>
+                              <td className="td-question">
+                                <div className="question-content">
+                                  <span className="question-text">
+                                    {q.question}
+                                    {setRefsText && (
+                                      <span className="inline-set-refs">
+                                        {" "}({setRefsText})
+                                      </span>
+                                    )}
+                                  </span>
+                                  <span className={`toggle-icon ${isOpen ? "expanded" : ""}`}>
+                                    {isOpen ? "▲" : "▼"}
+                                  </span>
+                                </div>
+                              </td>
+                            </tr>
+
+                            {isOpen && (
+                              <tr className="dropdown-row">
+                                <td className="td-no-blank"></td>
+                                <td className="td-answer">
+                                  <div className="answer-box">
+                                    <div className="answer-header">Answer:</div>
+                                    <div className="markdown-body">
+                                      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw]}>
+                                        {q.answerMarkdown}
+                                      </ReactMarkdown>
+                                    </div>
+                                  </div>
+                                </td>
+                              </tr>
+                            )}
+                          </React.Fragment>
+                        );
+                      })}
+                    </React.Fragment>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* MOBILE VIEW: Sorted Topic Table */}
+            <div className="mobile-view">
+              <table className="mobile-exam-table">
+                <thead>
+                  <tr>
+                    <th className="m-th-no">Que.</th>
+                    <th className="m-th-question">Question</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {currentSortedItem.groups.map((group) => (
+                    <React.Fragment key={group.title}>
+                      <tr className="mobile-cat-row">
+                        <td colSpan={2} className="mobile-cat-cell">
+                          <span className="mobile-cat-title">{group.title}</span>
+                        </td>
+                      </tr>
+
+                      {group.questions.map((q) => {
+                        const isOpen = !!openQuestions[q.id];
+                        const setRefsText = formatSetRefs(q.cards);
+                        return (
+                          <React.Fragment key={q.id}>
+                            <tr
+                              className={`mobile-q-row ${isOpen ? "active-q" : ""}`}
+                              onClick={() => toggleQuestion(q.id)}
+                            >
+                              <td className="mobile-q-no">{String(q.num).padStart(2, "0")}</td>
+                              <td className="mobile-q-cell">
+                                <div className="mobile-q-wrap">
+                                  <div className="mobile-q-main">
+                                    <span className="mobile-q-text">
+                                      {q.question}
+                                      {setRefsText && (
+                                        <span className="inline-set-refs">
+                                          {" "}({setRefsText})
+                                        </span>
+                                      )}
+                                    </span>
+                                  </div>
+                                  <span className="mobile-toggle-indicator">
+                                    {isOpen ? "▲" : "▼"}
+                                  </span>
+                                </div>
+                              </td>
+                            </tr>
+
+                            {isOpen && (
+                              <tr className="mobile-ans-row">
+                                <td colSpan={2} className="mobile-ans-cell">
+                                  <div className="answer-box">
+                                    <div className="answer-header">Answer:</div>
+                                    <div className="markdown-body">
+                                      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw]}>
+                                        {q.answerMarkdown}
+                                      </ReactMarkdown>
+                                    </div>
                                   </div>
                                 </td>
                               </tr>
